@@ -27,7 +27,7 @@ Plug a USB DMX interface into a Raspberry Pi, feed it the mixer's audio, tell it
 On the Pi, with internet access:
 
 ```
-git clone https://github.com/djstandardprotocol/beatlights.git
+git clone https://github.com/djstandardprotocol/Beatlights.git
 cd beatlights
 sudo sh install.sh
 ```
