@@ -1,0 +1,3 @@
+#!/bin/sh
+# Test stand-in: this machine has no sudo rights, so "sudo -n -l ..." fails and nothing real is ever run as root.
+exit 1

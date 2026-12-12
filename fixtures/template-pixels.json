@@ -1,0 +1,21 @@
+{
+  "name": "Template: pixel panel, 2 rows of 8 cells plus white",
+  "kind": "pixels",
+  "channels": 56,
+  "rows": [
+    {
+      "rgb": 1,
+      "count": 8
+    },
+    {
+      "rgb": 25,
+      "count": 8,
+      "mirror": true
+    }
+  ],
+  "white": {
+    "start": 49,
+    "count": 8
+  },
+  "notes": "A made-up layout to copy and edit. Your fixture's manual has the real channel list. Rows of RGB cells (3 channels each) that the show lights as a moving band. This kind has no strobe channel: the show flashes the cells itself."
+}

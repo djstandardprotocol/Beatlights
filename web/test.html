@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beat Lights: Fixture test</title>
+<style>
+:root{--bg:#13151d;--panel:#1c1f2b;--line:#333849;--ink:#eceaf4;--muted:#979cb3;--accent:#ffb454;--danger:#ff5266;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,'Segoe UI',sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px 16px 48px}
+h1{margin:0 0 8px;font:700 24px system-ui}
+h2.sec{margin:22px 0 4px;font:600 14px system-ui;color:var(--muted)}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);padding:10px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#state{flex:1 1 220px;padding:9px 12px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
+#state.on{background:var(--accent);border-color:var(--accent);color:#1b1306;font-weight:700}
+button,a.btn,select{font:600 14px system-ui;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#1b1306}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,a.btn:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0}
+.card h2{margin:0 0 8px;font:600 16px system-ui}
+.card h2 span{color:var(--muted);font-weight:400;font-size:13px;margin-left:6px}
+.card .row{gap:6px;margin:6px 0}
+.card .row b{flex:0 0 78px;font:600 13px system-ui;color:var(--muted)}
+.card button{background:var(--bg);padding:8px 12px}
+.card button[aria-pressed="true"]{background:var(--accent)}
+.note{color:var(--muted);font-size:13px;margin:6px 0}
+#run{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--panel)}
+#stepTitle{font:700 20px system-ui;margin:6px 0 2px}
+#stepHint{color:var(--muted);min-height:1.4em}
+.track{height:8px;background:var(--bg);border-radius:4px;overflow:hidden;margin:10px 0}
+.track i{display:block;height:100%;width:0;background:var(--accent)}
+#summary{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:8px 0;font:13px/1.5 ui-monospace,Consolas,monospace}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Fixture test</h1>
+<div class="bar">
+  <div id="state" role="status">Loading...</div>
+  <button id="off">All off</button>
+  <button id="back">Back to show</button>
+</div>
+
+<h2 class="sec">Rig to test</h2>
+<div class="row" id="rigs"></div>
+<p class="note" id="rigNote">Only the active rig can be tested. Switching sends zeros to the other rig, so power its lights off first, wireless fixtures especially.</p>
+
+<h2 class="sec">Full test</h2>
+<div id="run">
+  <div id="runIdle">
+    <p class="note" style="margin-top:0" id="runIntro"></p>
+    <div class="row">
+      <label for="hold" class="note">Time on each step</label>
+      <select id="hold"><option value="2">2 s</option><option value="3" selected>3 s</option><option value="5">5 s</option><option value="8">8 s</option></select>
+      <button id="start">Start full test</button>
+    </div>
+  </div>
+  <div id="runLive" hidden>
+    <div class="note" id="stepCount"></div>
+    <div id="stepTitle"></div>
+    <div id="stepHint"></div>
+    <div class="track"><i id="bar"></i></div>
+    <div class="row">
+      <button id="prev">Previous</button>
+      <button id="pause">Pause</button>
+      <button id="next">Next</button>
+      <button id="flag" aria-pressed="false">Something is wrong</button>
+      <button id="stop">Stop</button>
+    </div>
+  </div>
+  <div id="runDone" hidden>
+    <div id="summary"></div>
+    <div class="row"><button id="copy">Copy this report</button><button id="again">Run again</button></div>
+    <p class="note" id="copyNote"></p>
+  </div>
+</div>
+
+<h2 class="sec">Or one light at a time</h2>
+<p class="note">Tap a button to light that fixture. The first tap pauses the show. The show comes back by itself about a minute after you close this page.</p>
+<div id="cards"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let data = null, state = {}, active = false, run = null, stepToken = 0;
+
+async function post(body) {
+  const r = await fetch('/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) return null;
+  const j = await r.json();
+  active = j.active; state = j.state;
+  return j;
+}
+function paint() {
+  $('state').textContent = active ? 'Test mode: the show is paused' : 'The show is running. Tap anything to pause it and test.';
+  $('state').className = active ? 'on' : '';
+  for (const b of document.querySelectorAll('[data-f]')) {
+    const st = state[b.dataset.f] || {}, v = st[b.dataset.g];
+    b.setAttribute('aria-pressed', Array.isArray(v) ? v.includes(Number(b.dataset.o)) : v === b.dataset.o);
+  }
+  for (const b of document.querySelectorAll('#rigs button')) b.setAttribute('aria-pressed', b.dataset.rig === data.rig);
+}
+function build() {
+  $('runIntro').textContent = `Runs through every light in the ${data.label}, one thing at a time, left to right: ${data.sequence.length} steps, about ` +
+    `${Math.round(data.sequence.length * Number($('hold').value) / 60 * 10) / 10} minutes. Tap "Something is wrong" on any step that looks off, and you get a report at the end.`;
+  const cards = $('cards'); cards.textContent = '';
+  for (const f of data.fixtures) {
+    const card = document.createElement('section'); card.className = 'card';
+    const h = document.createElement('h2'); h.textContent = f.name;
+    const a = document.createElement('span'); a.textContent = 'address ' + f.address; h.append(a); card.append(h);
+    for (const g of f.groups) {
+      const row = document.createElement('div'); row.className = 'row';
+      const l = document.createElement('b'); l.textContent = g.label; row.append(l);
+      for (const o of g.options) {
+        const b = document.createElement('button');
+        b.textContent = o.label; b.dataset.f = f.id; b.dataset.g = g.id; b.dataset.o = o.id;
+        b.onclick = async () => { if (await post({ fixture: f.id, group: g.id, option: o.id })) paint(); };
+        row.append(b);
+      }
+      card.append(row);
+    }
+    cards.append(card);
+  }
+}
+async function load() {
+  data = await (await fetch('/test.json', { cache: 'no-store' })).json();
+  state = data.state; active = data.active;
+  build(); paint();
+}
+
+/* the guided run */
+function show(which) {
+  $('runIdle').hidden = which !== 'idle'; $('runLive').hidden = which !== 'live'; $('runDone').hidden = which !== 'done';
+  $('cards').inert = which === 'live';
+  $('cards').style.opacity = which === 'live' ? '0.4' : '';
+}
+async function play(i) {
+  clearTimeout(run.timer);
+  const token = ++stepToken;            // fast taps start several steps at once: only the newest one may carry on
+  run.token = token; run.i = i;
+  const s = data.sequence[i];
+  await post({ set: s.state });
+  if (!run || run.token !== token) return;
+  paint();
+  $('stepCount').textContent = `Step ${i + 1} of ${data.sequence.length}`;
+  $('stepTitle').textContent = s.title;
+  $('stepHint').textContent = s.hint;
+  $('flag').setAttribute('aria-pressed', run.flags.has(i));
+  $('flag').textContent = run.flags.has(i) ? 'Marked as wrong' : 'Something is wrong';
+  const bar = $('bar');
+  bar.style.transition = 'none'; bar.style.width = '0'; bar.getBoundingClientRect();
+  if (!run.paused) {
+    bar.style.transition = `width ${run.hold}ms linear`; bar.style.width = '100%';
+    run.timer = setTimeout(() => { if (run && run.token === token) advance(); }, run.hold);
+  }
+}
+function advance() { if (!run) return; if (run.i + 1 >= data.sequence.length) finish(); else play(run.i + 1); }
+async function finish(stopped) {
+  clearTimeout(run.timer);
+  run.token = -1;
+  await post({ off: true }); paint();
+  const flagged = [...run.flags].sort((a, b) => a - b).map((i) => '- ' + data.sequence[i].title);
+  const ran = stopped ? `stopped at step ${run.i + 1} of ${data.sequence.length}` : `all ${data.sequence.length} steps`;
+  $('summary').textContent = `Fixture test, ${data.label}: ${ran}.\n` + (flagged.length ? `Marked as wrong:\n${flagged.join('\n')}` : 'Nothing marked as wrong.');
+  $('copyNote').textContent = '';
+  show('done'); run = null;
+}
+$('start').onclick = async () => {
+  run = { i: 0, hold: Number($('hold').value) * 1000, flags: new Set(), paused: false, timer: null };
+  show('live'); $('pause').textContent = 'Pause';
+  await play(0);
+};
+$('hold').onchange = () => { if (data) { build(); paint(); } };
+$('next').onclick = () => { if (run) advance(); };
+$('prev').onclick = () => { if (run && run.i > 0) play(run.i - 1); };
+$('pause').onclick = () => {
+  if (!run) return;
+  run.paused = !run.paused;
+  $('pause').textContent = run.paused ? 'Resume' : 'Pause';
+  play(run.i);
+};
+$('flag').onclick = () => {
+  if (!run) return;
+  if (run.flags.has(run.i)) run.flags.delete(run.i); else run.flags.add(run.i);
+  $('flag').setAttribute('aria-pressed', run.flags.has(run.i));
+  $('flag').textContent = run.flags.has(run.i) ? 'Marked as wrong' : 'Something is wrong';
+};
+$('stop').onclick = () => { if (run) finish(true); };
+$('again').onclick = () => show('idle');
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('summary').textContent); $('copyNote').textContent = 'Copied.'; }
+  catch (e) { $('copyNote').textContent = 'Could not copy here. Select the text above and copy it.'; }
+};
+
+/* rig tabs: two taps, because switching blacks out the other rig */
+async function buildRigs() {
+  let list = [];
+  try { list = (await (await fetch('/rig.json', { cache: 'no-store' })).json()).rigs; } catch (e) { /* the page still works for the active rig */ }
+  if (list.length < 2) { $('rigs').hidden = true; $('rigNote').hidden = true; document.querySelector('h2.sec').hidden = true; }
+  let armed = null;
+  for (const r of list) {
+    const b = document.createElement('button'), label = r.name;
+    b.textContent = label; b.dataset.rig = r.id; $('rigs').append(b);
+    b.onclick = async () => {
+      if (b.dataset.rig === data.rig) return;
+      if (armed !== b) {
+        armed = b; b.textContent = 'Tap again to switch';
+        setTimeout(() => { if (armed === b) { armed = null; b.textContent = label; } }, 3000);
+        return;
+      }
+      armed = null; b.textContent = label;
+      if (run) await finish(true);
+      await post({ exit: true });
+      await fetch('/set', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rig: b.dataset.rig }) });
+      show('idle'); await load();
+    };
+  }
+}
+
+$('off').onclick = async () => { if (run) await finish(true); if (await post({ off: true })) paint(); };
+$('back').onclick = async () => { run = null; await post({ exit: true }); location.href = '/'; };
+// keep test mode alive while this page is open, and hand the lights back when it closes
+setInterval(() => { if (active && !document.hidden) post({ ping: true }); }, 15000);
+addEventListener('pagehide', () => { if (active) navigator.sendBeacon('/test', new Blob([JSON.stringify({ exit: true })], { type: 'application/json' })); });
+buildRigs().then(load);
+</script>
+</body>
+</html>

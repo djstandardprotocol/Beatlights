@@ -1,0 +1,30 @@
+{
+  "name": "Template: moving head, 12 channel",
+  "kind": "head",
+  "channels": 12,
+  "map": {
+    "pan": 1,
+    "tilt": 2,
+    "speed": 3,
+    "red": 6,
+    "green": 7,
+    "blue": 8,
+    "white": 9
+  },
+  "dimmer": {
+    "channel": 4,
+    "min": 1,
+    "max": 255
+  },
+  "strobe": {
+    "channel": 5,
+    "min": 10,
+    "max": 255
+  },
+  "fixed": {
+    "10": 0,
+    "11": 0,
+    "12": 0
+  },
+  "notes": "A made-up layout to copy and edit. Your fixture's manual has the real channel list. If your head puts dimmer and strobe on one channel (dimmer 8-134, strobe 135-239, say), give both the same channel and different min/max."
+}

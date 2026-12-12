@@ -1,0 +1,36 @@
+#!/bin/sh
+# Runs at boot (beatlights-wifi.service) and decides which Wi-Fi the Pi uses.
+#   developer mode   join the home Wi-Fi; if it is not there within 40 seconds, start the hotspot instead
+#   deployment mode  start the hotspot right away and ignore the home Wi-Fi
+# Recovery: put an empty file called dev-mode on the SD card's boot drive (it shows up on any computer).
+# The next boot goes back to developer mode.
+CONF=${BEATLIGHTS_WIFI_CONF:-/etc/beatlights-wifi.conf}
+MODE_FILE=${BEATLIGHTS_NETMODE_FILE:-/etc/beatlights-netmode}
+FLAG=${BEATLIGHTS_DEVFLAG:-/boot/firmware/dev-mode}
+AP_NAME=BeatLights
+IFACE=wlan0
+[ -r "$CONF" ] && . "$CONF"
+
+if [ -e "$FLAG" ]; then
+  echo dev > "$MODE_FILE"
+  rm -f "$FLAG"
+fi
+MODE=$(cat "$MODE_FILE" 2>/dev/null)
+
+if [ "$MODE" = deploy ]; then
+  i=0
+  while [ $i -lt 20 ]; do
+    nmcli connection up "$AP_NAME" && exit 0
+    sleep 2
+    i=$((i + 1))
+  done
+  exit 1            # NetworkManager then falls back to the home Wi-Fi by itself
+fi
+
+i=0
+while [ $i -lt 40 ]; do
+  case "$(nmcli -g GENERAL.STATE device show "$IFACE")" in 100*) exit 0 ;; esac
+  sleep 1
+  i=$((i + 1))
+done
+nmcli connection up "$AP_NAME"

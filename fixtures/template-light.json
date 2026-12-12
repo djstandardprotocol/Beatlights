@@ -1,0 +1,20 @@
+{
+  "name": "Template: RGB par, 6 channel",
+  "kind": "light",
+  "channels": 6,
+  "map": {
+    "dimmer": 1,
+    "red": 2,
+    "green": 3,
+    "blue": 4
+  },
+  "strobe": {
+    "channel": 5,
+    "min": 10,
+    "max": 255
+  },
+  "fixed": {
+    "6": 0
+  },
+  "notes": "A made-up layout to copy and edit. Your fixture's manual has the real channel list. Channel 6 is held at 0 (for example a built-in program selector)."
+}

@@ -1,0 +1,14 @@
+{
+  "port": 8080,
+  "audio": {
+    "device": "default",
+    "channels": 2,
+    "format": "S16_LE",
+    "rate": 48000,
+    "left": 1,
+    "right": 2
+  },
+  "dmx": {
+    "driver": "soundswitch-micro"
+  }
+}

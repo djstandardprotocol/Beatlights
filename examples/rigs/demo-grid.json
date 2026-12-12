@@ -1,0 +1,32 @@
+{
+  "name": "Demo rig: pixel bars",
+  "show": "grid",
+  "notes": "Not your lights. Copy this file to config/rigs/ and edit it.",
+  "fixtures": [
+    {
+      "name": "Bar 1",
+      "profile": "template-bar",
+      "address": 1
+    },
+    {
+      "name": "Bar 2",
+      "profile": "template-bar",
+      "address": 50
+    },
+    {
+      "name": "Bar 3",
+      "profile": "template-bar",
+      "address": 99
+    },
+    {
+      "name": "Bar 4",
+      "profile": "template-bar",
+      "address": 148
+    },
+    {
+      "name": "Head",
+      "profile": "template-head",
+      "address": 300
+    }
+  ]
+}

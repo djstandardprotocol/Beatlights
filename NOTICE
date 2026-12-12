@@ -1,0 +1,7 @@
+Beat Lights talks to the SoundSwitch Micro USB DMX interface using the USB message
+format worked out by the project qlcplus-soundswitch-integration
+(https://github.com/jloops412/qlcplus-soundswitch-integration), which is licensed under
+the Apache License 2.0. See src/drivers/soundswitch_micro.py.
+
+Beat Lights is not affiliated with, or endorsed by, Denon DJ, inMusic or SoundSwitch.
+All product names belong to their owners.

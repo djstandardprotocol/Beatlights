@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+# Test stand-in for arecord: 126 BPM kick, hats and a pad on the last two channels, in real time.
+# Honors -c (channels), -f (format) and -r (rate), so any audio config can be tested.
+import math, os, random, sys, time
+open('/tmp/fake_calls', 'a').write('arecord ' + ' '.join(sys.argv[1:]) + '\n')
+a = sys.argv[1:]
+arg = lambda k, d: a[a.index(k) + 1] if k in a else d
+chans, fmt, rate = int(arg('-c', 2)), arg('-f', 'S16_LE'), int(arg('-r', 48000))
+bps = {'S16_LE': 2, 'S24_3LE': 3, 'S32_LE': 4}[fmt]
+if os.path.exists('/tmp/fake_nomixer'): sys.exit('arecord: main:850: audio open error: No such file or directory')
+n, i, start, beat = rate // 100, 0, time.time(), 60 / 126
+peak = 2 ** (8 * bps - 1) - 1
+while not os.path.exists('/tmp/fake_nomixer'):
+    out = bytearray(n * chans * bps)
+    for k in range(n):
+        t = (i + k) / rate
+        b = t % beat
+        x = 0.4 * math.sin(2 * math.pi * 60 * t) * math.exp(-b * 18) + 0.05 * math.sin(2 * math.pi * 600 * t)
+        x += (random.random() - .5) * 0.2 * math.exp(-((t + beat / 2) % beat) * 40)
+        v = int(max(-1, min(1, x)) * peak).to_bytes(bps, 'little', signed=True)
+        o = (k * chans + chans - 2) * bps
+        out[o:o + 2 * bps] = v + v
+    i += n
+    sys.stdout.buffer.write(out); sys.stdout.buffer.flush()
+    time.sleep(max(0, start + i / rate - time.time()))
+sys.exit('arecord: pcm_read:2272: read error: Input/output error')

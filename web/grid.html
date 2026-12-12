@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beat Lights</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+<div id="alert" role="alert" hidden></div>
+<h1>Beat Lights <small id="rigname"></small></h1>
+
+<div>
+  <canvas id="booth" width="640" height="560" role="img" aria-label="Preview of the pixel bars, left to right, with any moving heads above them"></canvas>
+  <div class="status" id="status">Waiting for the Pi.</div>
+  <div class="meters">
+    <span>Bass</span><span class="meter"><i id="m-bass"></i></span>
+    <span>Mids</span><span class="meter"><i id="m-mid"></i></span>
+    <span>Highs</span><span class="meter"><i id="m-high"></i></span>
+  </div>
+</div>
+
+<div id="side"></div>
+
+<div style="grid-column:1/-1">
+  <h2 id="scopetitle">DMX output</h2>
+  <canvas id="scope" width="846" height="90" role="img" aria-label="Live DMX channel levels"></canvas>
+  <p class="note" id="scopenote"></p>
+</div>
+</main>
+
+<script src="/common.js"></script>
+<script src="/grid_engine.js"></script>
+<script>
+(async () => {
+const app = await boot(GridEngine);
+const { RIG, S } = app;
+const booth = $('booth').getContext('2d'), scope = $('scope').getContext('2d');
+const bars = RIG.fixtures.filter((f) => f.kind === 'bar'), heads = RIG.fixtures.filter((f) => f.kind === 'head');
+const HEAD_ROOM = heads.length ? 110 : 0;
+const BASE = 500, TOP = HEAD_ROOM + 40;                          // bars stand between these two lines
+const XS = bars.map((_, i) => 640 / bars.length * (i + 0.5));
+const barW = Math.min(18, 640 / bars.length / 3);
+const motion = {};
+
+$('scopetitle').textContent = `DMX output, channels 1 to ${RIG.channels}`;
+$('scopenote').textContent = 'One universe. ' + RIG.fixtures.map((f) => `${f.name} ${f.address} to ${f.address + f.def.channels - 1}`).join(', ') + '.';
+
+function drawHead(f, i, dmx, blink, dt) {
+  const d = f.def, v = (n) => dmx[f.address - 1 + n - 1] || 0;
+  const c = readColor(f, dmx, blink), x = 640 / (heads.length + 1) * (i + 1), y = 52;
+  const pan = (v(d.map.pan) - 128) / 255 * 540, tilt = d.map.tilt ? (v(d.map.tilt) - 128) / 255 * 270 : 0;
+  const m = motion[i] || (motion[i] = { pan: 0, tilt: 0 }), ease = Math.min(1, dt * 8);
+  m.pan += (pan - m.pan) * ease; m.tilt += (tilt - m.tilt) * ease;
+  const on = lum(c) > 0.03;
+  if (on) {
+    booth.globalCompositeOperation = 'lighter';
+    const ex = x + Math.sin(m.pan * Math.PI / 180) * 230, ey = y + 40 + 260 - m.tilt * 1.5;
+    const g = booth.createLinearGradient(x, y, ex, ey);
+    g.addColorStop(0, rgb(sum(c, 1.1), 0.5 * lum(c))); g.addColorStop(1, rgb(c, 0.05 * lum(c)));
+    const nx = ey - y, ny = -(ex - x), len = Math.hypot(nx, ny) || 1;
+    booth.fillStyle = g; booth.beginPath(); booth.moveTo(x - 3, y); booth.lineTo(x + 3, y);
+    booth.lineTo(ex + nx / len * 30, ey + ny / len * 30); booth.lineTo(ex - nx / len * 30, ey - ny / len * 30); booth.fill();
+    booth.globalCompositeOperation = 'source-over';
+  }
+  booth.fillStyle = '#1b1e29'; booth.beginPath(); booth.arc(x, y, 24, 0, 7); booth.fill();
+  booth.strokeStyle = '#3b4056'; booth.lineWidth = 2; booth.stroke();
+  booth.fillStyle = on ? rgb(sum(c, 1.2)) : '#0e1018';
+  booth.beginPath(); booth.arc(x + Math.sin(m.pan * Math.PI / 180) * 9, y - Math.sin(m.tilt * Math.PI / 180) * 8, 12, 0, 7); booth.fill();
+  booth.fillStyle = '#6d728a'; booth.font = '12px system-ui'; booth.textAlign = 'center';
+  booth.fillText(f.name, x, y + 40);
+}
+
+let last = 0;
+app.draw = (dmx, t, strobing) => {
+  const blink = strobing && (t * 3) % 1 > 0.5, dt = Math.min(0.1, Math.max(0, t - last)); last = t;
+  booth.globalCompositeOperation = 'source-over';
+  booth.fillStyle = '#07080c'; booth.fillRect(0, 0, 640, 560);
+  booth.fillStyle = '#11131b'; booth.fillRect(258, 370 + 10, 124, 130);
+  booth.fillStyle = '#6d728a'; booth.font = '600 16px system-ui'; booth.textAlign = 'center';
+  booth.fillText('Booth', 320, 445);
+  heads.forEach((f, i) => drawHead(f, i, dmx, blink, dt));
+  bars.forEach((f, x) => {
+    const d = f.def, n = d.pixels.count, seg = Math.min(22, Math.floor((BASE - TOP) / n)), v = (k) => dmx[f.address - 1 + k - 1] || 0;
+    const dim = blink && !d.strobe ? 0 : (d.dimmer ? v(d.dimmer) / 255 : 1) * (d.strobe && v(d.strobe.channel) >= 10 && blink ? 0 : 1);
+    booth.globalCompositeOperation = 'lighter';
+    for (let y = 0; y < n; y++) {
+      const o = d.pixels.start + y * 3;
+      const [r, g, b] = [0, 1, 2].map((j) => Math.round(v(o + d.pixels.order.indexOf('rgb'[j])) * dim));
+      const top = BASE - (y + 1) * seg;
+      if (seg >= 6) {
+        const glow = booth.createRadialGradient(XS[x], top + seg / 2, 4, XS[x], top + seg / 2, 46);
+        glow.addColorStop(0, `rgba(${r},${g},${b},0.22)`); glow.addColorStop(1, 'rgba(0,0,0,0)');
+        booth.fillStyle = glow; booth.fillRect(XS[x] - 46, top - 35, 92, 92);
+      }
+      booth.fillStyle = `rgb(${Math.max(r, 22)},${Math.max(g, 23)},${Math.max(b, 30)})`;
+      booth.fillRect(XS[x] - barW / 2, top, barW, Math.max(1, seg - 1));
+    }
+    booth.globalCompositeOperation = 'source-over';
+    booth.fillStyle = '#2a2e3d'; booth.fillRect(XS[x] - 22, BASE, 44, 26);
+    booth.fillStyle = '#6d728a'; booth.font = '12px system-ui'; booth.textAlign = 'center'; booth.fillText(f.name, XS[x], 547);
+  });
+  scope.fillStyle = '#07080c'; scope.fillRect(0, 0, 846, 90);
+  const w = 846 / RIG.channels;
+  RIG.fixtures.forEach((f, n) => {
+    scope.fillStyle = n % 2 ? '#ffb454' : '#7fd3c8';
+    for (let c = f.address - 1; c < f.address - 1 + f.def.channels; c++) {
+      const h = Math.max(1, dmx[c] / 255 * 86);
+      scope.fillRect(c * w, 90 - h, Math.max(1, w - 0.5), h);
+    }
+  });
+};
+})();
+</script>
+</body>
+</html>

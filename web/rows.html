@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beat Lights</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+<div id="alert" role="alert" hidden></div>
+<h1>Beat Lights <small id="rigname"></small></h1>
+
+<div>
+  <canvas id="room" width="640" height="430" role="img" aria-label="Preview of the rig, lights hung in a row as the crowd sees them"></canvas>
+  <div class="status" id="status">Waiting for the Pi.</div>
+  <div class="meters">
+    <span>Bass</span><span class="meter"><i id="m-bass"></i></span>
+    <span>Mids</span><span class="meter"><i id="m-mid"></i></span>
+    <span>Highs</span><span class="meter"><i id="m-high"></i></span>
+  </div>
+  <div id="aimbox">
+    <h2 style="margin-top:22px">Where the heads and beam bars point</h2>
+    <canvas id="aim" width="640" height="300" role="img" aria-label="Top view of the head pan and side view of head and beam bar tilt"></canvas>
+    <p class="note">Left: from above, the crowd is at the top. Right: from the side, the crowd is to the right. Angles assume 540 and 270 degrees of travel and a center value of 128 facing straight out, which is a guess until tried on the real lights.</p>
+  </div>
+</div>
+
+<div id="side"></div>
+
+<div style="grid-column:1/-1">
+  <h2 id="scopetitle">DMX output</h2>
+  <canvas id="scope" width="846" height="90" role="img" aria-label="Live DMX channel levels"></canvas>
+  <p class="note" id="scopenote"></p>
+</div>
+</main>
+
+<script src="/common.js"></script>
+<script src="/rows_engine.js"></script>
+<script>
+(async () => {
+const app = await boot(RowsEngine);
+const { RIG, S, buffer } = app;
+const room = $('room').getContext('2d'), view = $('aim').getContext('2d'), scope = $('scope').getContext('2d');
+const TRUSS_Y = 60, WALL_Y = 250;
+const X = (pos) => 320 + pos * 262;
+const motion = { arm: [0, 0, 0, 0], head: {}, tilt: {}, last: 0 };
+const snaps = {};
+const COLS = 16;                                          // cells drawn per row of a pixel fixture
+
+$('scopetitle').textContent = `DMX output, channels 1 to ${RIG.channels}`;
+$('scopenote').textContent = 'One universe. ' + RIG.fixtures.map((f) => `${f.name} ${f.address} to ${f.address + f.def.channels - 1}`).join(', ') + '.';
+if (!RIG.fixtures.some((f) => f.kind === 'head' || f.kind === 'beams')) $('aimbox').hidden = true;
+
+// read each fixture back from its own channels
+function readFixtures(dmx, t, blink, strobing) {
+  return RIG.fixtures.map((f, idx) => {
+    const d = f.def, v = (n) => dmx[f.address - 1 + n - 1] || 0;
+    const pos = S.flipSides ? -f.x : f.x;
+    const out = { f, idx, pos, x: X(pos), kind: f.kind };
+    if (f.kind === 'light') out.c = readColor(f, dmx, blink);
+    else if (f.kind === 'head') {
+      out.c = readColor(f, dmx, blink);
+      out.pan = (v(d.map.pan) - 128) / 255 * 540;
+      out.tilt = d.map.tilt ? (v(d.map.tilt) - 128) / 255 * 270 : 0;
+    } else if (f.kind === 'beams') {
+      const master = (d.master ? v(d.master) / 255 : 1) * (d.strobe && v(d.strobe.channel) >= 10 && blink ? 0 : 1);
+      out.beams = d.beams.map((b) => b.color.map((c) => c * v(b.channel) / 255 * master));
+      out.arm = d.tilt.map((n) => v(n) / 255 * 135 - 67.5);
+    } else {                                              // pixels: rows of cells, resampled to COLS columns
+      const cells = d.rows.map((r) => Array.from({ length: COLS }, (_, q) => {
+        const k = r.count === 1 ? 0 : Math.round(q * (r.count - 1) / (COLS - 1)), o = r.rgb + k * 3;
+        return [v(o), v(o + 1), v(o + 2)];
+      }));
+      if (d.white) cells.splice(1, 0, Array.from({ length: COLS }, (_, q) => { const w = v(d.white.start + (d.white.count === 1 ? 0 : Math.round(q * (d.white.count - 1) / (COLS - 1)))); return [w, w, w]; }));
+      const lit = cells.some((row) => row.some((c) => Math.max(...c) > 0));
+      if (lit) snaps[idx] = cells;
+      out.cells = strobing ? (blink ? cells.map((row) => row.map(() => [0, 0, 0])) : snaps[idx] || cells) : cells;
+    }
+    return out;
+  });
+}
+
+const avg = (list, n) => list.reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], [0, 0, 0]).map((x) => x / n);
+function drawWall(list) {
+  room.globalCompositeOperation = 'lighter';
+  for (const p of list) {
+    let c = p.c, k = 1;
+    if (p.kind === 'beams') c = avg(p.beams, p.beams.length / 2);
+    if (p.kind === 'pixels') { const all = p.cells.flat(); c = avg(all, all.length / 3); k = 1.4; }
+    if (!c) continue;
+    const r = p.kind === 'pixels' ? 260 : 150;
+    glow(room, p.x, WALL_Y - 60, r, sum(c, k), Math.min(0.85, lum(c) * 0.8));
+    glow(room, p.x, TRUSS_Y + 60, 90, sum(c, k), Math.min(0.7, lum(c) * 0.65));
+  }
+  room.globalCompositeOperation = 'source-over';
+}
+
+// light cones from the heads and the beam bars, down onto the wall
+function drawBeams(list) {
+  room.globalCompositeOperation = 'lighter';
+  for (const p of list) {
+    if (p.kind === 'head' && lum(p.c) > 0.03) {
+      const sx = p.x, sy = TRUSS_Y + 66, ex = p.x + Math.sin(p.pan * Math.PI / 180) * 150, ey = WALL_Y + 30 - p.tilt * 1.6;
+      const nx = (ey - sy), ny = -(ex - sx), len = Math.hypot(nx, ny) || 1, w = 34;
+      const g = room.createLinearGradient(sx, sy, ex, ey);
+      g.addColorStop(0, rgb(sum(p.c, 1.1), 0.55 * lum(p.c))); g.addColorStop(1, rgb(p.c, 0.1 * lum(p.c)));
+      room.fillStyle = g; room.beginPath(); room.moveTo(sx - 3, sy); room.lineTo(sx + 3, sy);
+      room.lineTo(ex + nx / len * w, ey + ny / len * w); room.lineTo(ex - nx / len * w, ey - ny / len * w); room.fill();
+    } else if (p.kind === 'beams') {
+      const per = p.beams.length / 2, step = per > 1 ? 60 / (per - 1) : 0;
+      for (let col = 0; col < 2; col++) for (let j = 0; j < per; j++) {
+        const c = p.beams[col * per + j]; if (lum(c) < 0.03) continue;
+        const cx = p.x + (col ? 14 : -14), by = TRUSS_Y + 40 + j * step;
+        const out = (col ? 1 : -1) * (14 + j * step), ey = WALL_Y + 20 - p.arm[col] * 2.2 + j * step * 0.4;
+        room.strokeStyle = rgb(sum(c, 1.1), 0.5 * lum(c)); room.lineWidth = 5;
+        room.beginPath(); room.moveTo(cx, by); room.lineTo(cx + out * 3, ey); room.stroke();
+      }
+    }
+  }
+  room.globalCompositeOperation = 'source-over';
+}
+
+const panelHeight = (p) => p.cells.length * 26 + 8;
+function drawFixtures(list) {
+  for (const p of list) {
+    const { x, kind } = p;
+    let labelY = TRUSS_Y + 108;
+    if (kind === 'light') {
+      room.fillStyle = '#1b1e29'; room.beginPath(); room.arc(x, TRUSS_Y + 52, 33, 0, 7); room.fill();
+      room.strokeStyle = '#3b4056'; room.lineWidth = 2; room.stroke();
+      for (let n = 0; n < 14; n++) {
+        const ring = n < 8 ? 22 : 11, an = n < 8 ? n / 8 * 6.283 : (n - 8) / 6 * 6.283;
+        room.fillStyle = lum(p.c) > 0.03 ? rgb(sum(p.c, 1.2)) : '#2a2e3d';
+        room.beginPath(); room.arc(x + Math.cos(an) * ring, TRUSS_Y + 52 + Math.sin(an) * ring, 4, 0, 7); room.fill();
+      }
+    } else if (kind === 'head') {
+      room.fillStyle = '#1b1e29'; room.fillRect(x - 28, TRUSS_Y + 24, 56, 14);
+      room.beginPath(); room.arc(x, TRUSS_Y + 62, 25, 0, 7); room.fill();
+      room.strokeStyle = '#3b4056'; room.lineWidth = 2; room.stroke();
+      const ox = Math.sin(p.pan * Math.PI / 180) * 11, oy = -Math.sin(p.tilt * Math.PI / 180) * 9;
+      room.fillStyle = lum(p.c) > 0.03 ? rgb(sum(p.c, 1.2)) : '#0e1018';
+      room.beginPath(); room.arc(x + ox, TRUSS_Y + 62 + oy, 13, 0, 7); room.fill();
+    } else if (kind === 'beams') {
+      const per = p.beams.length / 2, step = per > 1 ? 60 / (per - 1) : 0;
+      room.fillStyle = '#1b1e29'; room.fillRect(x - 28, TRUSS_Y + 24, 56, 84);
+      room.strokeStyle = '#3b4056'; room.lineWidth = 2; room.strokeRect(x - 28, TRUSS_Y + 24, 56, 84);
+      for (let col = 0; col < 2; col++) {
+        const cx = x + (col ? 14 : -14), ang = p.arm[col];
+        for (let j = 0; j < per; j++) {
+          const c = p.beams[col * per + j], by = TRUSS_Y + 40 + j * step + ang / 67.5 * -4;
+          room.fillStyle = '#10121a'; room.beginPath(); room.arc(cx, by, 8, 0, 7); room.fill();
+          room.fillStyle = lum(c) > 0.03 ? rgb(sum(c, 1.1)) : '#2a2e3d'; room.beginPath(); room.arc(cx, by, 5.5, 0, 7); room.fill();
+        }
+      }
+    } else {
+      const w = 130, top = TRUSS_Y + 36, h = panelHeight(p);
+      room.fillStyle = '#1b1e29'; room.fillRect(x - w / 2 - 6, top - 6, w + 12, h);
+      room.strokeStyle = '#3b4056'; room.lineWidth = 2; room.strokeRect(x - w / 2 - 6, top - 6, w + 12, h);
+      p.cells.forEach((row, r) => row.forEach((c, n) => {
+        room.fillStyle = lum(c) > 0.03 ? rgb(sum(c, 1.1)) : '#2a2e3d';
+        room.fillRect(x - w / 2 + n * (w / COLS) + 1, top + r * 26, w / COLS - 2, 22);
+      }));
+      labelY = top + h + 10;
+    }
+    room.fillStyle = '#6d728a'; room.font = '12px system-ui'; room.textAlign = 'center';
+    room.fillText(p.f.name, x, labelY);
+  }
+}
+
+function drawRoom(list) {
+  room.fillStyle = '#0a0b10'; room.fillRect(0, 0, 640, 430);
+  const wall = room.createLinearGradient(0, 0, 0, 430);
+  wall.addColorStop(0, '#0d0f16'); wall.addColorStop(1, '#090a0f');
+  room.fillStyle = wall; room.fillRect(0, 0, 640, 430);
+  drawWall(list);
+  drawBeams(list);
+  room.fillStyle = '#10121a'; room.fillRect(20, TRUSS_Y, 600, 12);              // truss
+  room.strokeStyle = '#2a2e3d'; room.lineWidth = 2; room.strokeRect(20, TRUSS_Y, 600, 12);
+  room.fillStyle = '#0e1017'; room.fillRect(150, 330, 340, 100);                // the DJ booth, in front of the wall
+  room.fillStyle = '#171a24'; room.fillRect(140, 316, 360, 18);
+  room.fillStyle = '#6d728a'; room.font = '12px system-ui'; room.textAlign = 'center';
+  room.fillText('DJ booth', 320, 388);
+  drawFixtures(list);
+}
+
+function drawAim(list, dt) {
+  view.fillStyle = '#07080c'; view.fillRect(0, 0, 640, 300);
+  view.strokeStyle = '#2a2e3d'; view.lineWidth = 1; view.beginPath(); view.moveTo(320, 0); view.lineTo(320, 300); view.stroke();
+  view.fillStyle = '#6d728a'; view.font = '12px system-ui'; view.textAlign = 'left';
+  view.fillText('Top view (crowd at the top)', 10, 18); view.fillText('Side view (crowd on the right)', 332, 18);
+  view.strokeStyle = '#3b4056'; view.lineWidth = 3;
+  view.beginPath(); view.moveTo(16, 270); view.lineTo(304, 270); view.stroke();
+  view.beginPath(); view.moveTo(350, 40); view.lineTo(350, 270); view.stroke();
+  view.globalCompositeOperation = 'lighter';
+  for (const p of list) {
+    const tx = 16 + (p.pos + 1) / 2 * 288, ease = Math.min(1, dt * 8), sy = 70 + (p.pos + 1) / 2 * 150;
+    if (p.kind === 'head') {
+      const i = p.idx;
+      motion.head[i] = (motion.head[i] || 0) + (p.pan - (motion.head[i] || 0)) * ease; motion.tilt[i] = (motion.tilt[i] || 0) + (p.tilt - (motion.tilt[i] || 0)) * ease;
+      const a = motion.head[i] * Math.PI / 180, on = lum(p.c) > 0.03;
+      view.strokeStyle = on ? rgb(p.c, 0.8) : 'rgba(120,125,150,0.35)'; view.lineWidth = on ? 6 : 1.5;
+      view.beginPath(); view.moveTo(tx, 270); view.lineTo(tx + Math.sin(a) * 215, 270 - Math.cos(a) * 215); view.stroke();
+      const ta = motion.tilt[i] * Math.PI / 180;
+      view.beginPath(); view.moveTo(350, sy); view.lineTo(350 + Math.cos(ta) * 250, sy - Math.sin(ta) * 250); view.stroke();
+      view.fillStyle = '#6d728a'; view.fillRect(tx - 3, 266, 6, 8);
+    } else if (p.kind === 'beams') {
+      const per = p.beams.length / 2;
+      for (let col = 0; col < 2; col++) {
+        const a = p.arm[col] * Math.PI / 180, c = avg(p.beams.slice(col * per, col * per + per), per / 2), on = lum(c) > 0.03;
+        view.strokeStyle = on ? rgb(c, 0.8) : 'rgba(120,125,150,0.3)'; view.lineWidth = on ? 4 : 1;
+        view.beginPath(); view.moveTo(350, sy); view.lineTo(350 + Math.cos(a) * 190, sy - Math.sin(a) * 190); view.stroke();
+      }
+      view.fillStyle = '#6d728a'; view.fillRect(tx - 3, 266, 6, 8);
+    } else { view.fillStyle = '#4a5068'; view.fillRect(tx - 3, 266, 6, 8); }
+  }
+  view.globalCompositeOperation = 'source-over';
+}
+
+function drawScope(dmx) {
+  scope.fillStyle = '#07080c'; scope.fillRect(0, 0, 846, 90);
+  const w = 846 / RIG.channels;
+  RIG.fixtures.forEach((f, n) => {
+    scope.fillStyle = n % 2 ? '#ffb454' : '#7fd3c8';
+    for (let c = f.address - 1; c < f.address - 1 + f.def.channels; c++) {
+      const h = dmx[c] / 255 * 86;
+      scope.fillRect(c * w, 90 - h, Math.max(1, w - 0.5), h);
+    }
+  });
+}
+
+let aimLast = 0;
+app.draw = (dmx, t, strobing) => {
+  const blink = strobing && (t * 3) % 1 > 0.4;
+  const dt = Math.min(0.1, Math.max(0, t - aimLast)); aimLast = t;
+  const list = readFixtures(dmx, t, blink, strobing);
+  drawRoom(list); if (!$('aimbox').hidden) drawAim(list, dt); drawScope(dmx);
+};
+})();
+</script>
+</body>
+</html>

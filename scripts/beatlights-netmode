@@ -1,0 +1,26 @@
+#!/bin/sh
+# beatlights-netmode dev|deploy
+# Remembers the choice for the next boot and switches the Wi-Fi a few seconds from now, so the page that asked still
+# gets its answer. Installed as root by wifi-hotspot.sh; the Pi's user may run it with exactly those two words.
+CONF=${BEATLIGHTS_WIFI_CONF:-/etc/beatlights-wifi.conf}
+MODE_FILE=${BEATLIGHTS_NETMODE_FILE:-/etc/beatlights-netmode}
+AP_NAME=BeatLights
+IFACE=wlan0
+[ -r "$CONF" ] && . "$CONF"
+case "$1" in
+  dev|deploy) ;;
+  *) echo "usage: beatlights-netmode dev|deploy"; exit 2 ;;
+esac
+echo "$1" > "$MODE_FILE"
+chmod 644 "$MODE_FILE"
+if [ "$1" = deploy ]; then
+  CMD="nmcli connection up '$AP_NAME'"
+else
+  # back to the home Wi-Fi; if it is not in range, keep the Pi reachable on its own network
+  CMD="nmcli connection down '$AP_NAME'; nmcli -w 30 device connect '$IFACE' || nmcli connection up '$AP_NAME'"
+fi
+if [ -n "$BEATLIGHTS_NOW" ]; then
+  /bin/sh -c "$CMD"
+else
+  systemd-run --quiet --collect --on-active=3s /bin/sh -c "$CMD"
+fi

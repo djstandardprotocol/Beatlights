@@ -1,0 +1,4 @@
+# keep Unix line endings everywhere, so the scripts still run on the Pi when the repo was pushed from Windows
+* text=auto eol=lf
+*.png binary
+*.jpg binary

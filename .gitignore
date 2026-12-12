@@ -1,0 +1,11 @@
+# your own setup stays on your machine
+/config/*
+!/config/.gitkeep
+node_modules/
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+Thumbs.db
+*.tar.gz
+*.zip

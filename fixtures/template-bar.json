@@ -1,0 +1,12 @@
+{
+  "name": "Template: pixel bar, 16 pixels, 49 channel",
+  "kind": "bar",
+  "channels": 49,
+  "dimmer": 1,
+  "pixels": {
+    "start": 2,
+    "count": 16,
+    "order": "rgb"
+  },
+  "notes": "A made-up layout to copy and edit. Your fixture's manual has the real channel list. If your bar uses GRB or BGR pixels, set order to \"grb\" or \"bgr\". With no strobe channel, the show flashes the pixels itself."
+}

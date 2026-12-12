@@ -1,0 +1,43 @@
+{
+  "name": "Demo rig: lights in a row",
+  "show": "rows",
+  "notes": "Not your lights. Copy this file to config/rigs/ and edit it.",
+  "fixtures": [
+    {
+      "name": "Par L",
+      "profile": "template-light",
+      "address": 1,
+      "x": -1
+    },
+    {
+      "name": "Head L",
+      "profile": "template-head",
+      "address": 11,
+      "x": -0.6
+    },
+    {
+      "name": "Beams",
+      "profile": "template-beams",
+      "address": 31,
+      "x": -0.2
+    },
+    {
+      "name": "Panel",
+      "profile": "template-pixels",
+      "address": 41,
+      "x": 0.2
+    },
+    {
+      "name": "Head R",
+      "profile": "template-head",
+      "address": 101,
+      "x": 0.6
+    },
+    {
+      "name": "Par R",
+      "profile": "template-light",
+      "address": 121,
+      "x": 1
+    }
+  ]
+}

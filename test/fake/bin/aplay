@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "aplay $*" >> /tmp/fake_calls
+exec sleep 100000

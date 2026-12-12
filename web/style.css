@@ -1,0 +1,25 @@
+/* Layout: preview on the left, controls right; stacks on a phone. Dark only, it is a light preview. */
+:root{--bg:#13151d;--panel:#1c1f2b;--line:#333849;--ink:#eceaf4;--muted:#979cb3;--accent:#ffb454;--danger:#ff5266;
+--display:'Chakra Petch','Segoe UI',system-ui,sans-serif;--body:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--body)}
+main{max-width:1020px;margin:0 auto;padding:20px 16px 40px;display:grid;gap:20px;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+h1{grid-column:1/-1;margin:0;font:700 24px var(--display)}
+h1 small{font:600 14px var(--body);color:var(--muted);margin-left:8px}
+h2{margin:0 0 8px;font:600 14px var(--display);color:var(--muted)}
+button,.file{font:600 14px var(--body);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:9px 13px;cursor:pointer}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#1b1306}
+button:focus-visible,input:focus-visible,.file:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+section{margin-bottom:18px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+label{display:block}
+.note{color:var(--muted);font-size:13px;margin:6px 0 0}
+canvas{display:block;width:100%;background:#07080c;border:1px solid var(--line);border-radius:8px}
+.meters{display:grid;grid-template-columns:40px 1fr;gap:5px 10px;margin-top:12px;font-size:13px;color:var(--muted)}
+.meter{height:8px;align-self:center;background:var(--panel);border-radius:4px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--accent)}
+.status{font-variant-numeric:tabular-nums;margin-top:10px}
+#alert{grid-column:1/-1;position:sticky;top:0;z-index:5;padding:14px 16px;border-radius:8px;font:700 17px/1.3 var(--display);background:var(--danger);color:#16060a}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

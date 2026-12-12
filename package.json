@@ -1,0 +1,15 @@
+{
+  "name": "beatlights",
+  "version": "1.0.0",
+  "description": "Turns a mixer's audio into a DMX light show, controlled from a phone. Runs on a Raspberry Pi.",
+  "license": "MIT",
+  "private": false,
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "sh test/run_all.sh"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

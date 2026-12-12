@@ -1,0 +1,54 @@
+{
+  "name": "Template: beam bar with 2 tilting arms, 10 channel",
+  "kind": "beams",
+  "channels": 10,
+  "tilt": [
+    1,
+    2
+  ],
+  "master": 3,
+  "strobe": {
+    "channel": 4,
+    "min": 10,
+    "max": 255
+  },
+  "beams": [
+    {
+      "channel": 5,
+      "color": [
+        255,
+        0,
+        0
+      ]
+    },
+    {
+      "channel": 6,
+      "color": [
+        0,
+        255,
+        0
+      ]
+    },
+    {
+      "channel": 7,
+      "color": [
+        0,
+        0,
+        255
+      ]
+    },
+    {
+      "channel": 8,
+      "color": [
+        255,
+        255,
+        255
+      ]
+    }
+  ],
+  "fixed": {
+    "9": 0,
+    "10": 0
+  },
+  "notes": "A made-up layout to copy and edit. Your fixture's manual has the real channel list. Each beam is one fixed color with its own dimmer channel. The first half of the beams are one arm, the second half the other."
+}
