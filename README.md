@@ -92,7 +92,7 @@ It asks for a network name and a password and saves them on the Pi only. Then th
 ## Updating
 
 ```
-cd beatlights
+cd Beatlights
 git pull
 sudo systemctl restart beatlights
 ```
