@@ -28,7 +28,7 @@ On the Pi, with internet access:
 
 ```
 git clone https://github.com/djstandardprotocol/Beatlights.git
-cd beatlights
+cd Beatlights
 sudo sh install.sh
 ```
 
